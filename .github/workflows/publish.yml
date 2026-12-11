@@ -1,0 +1,119 @@
+# Touchline public table: validate one snapshot and deploy it with the page (TL-P6C-011).
+#
+# Touchline starts this workflow through the workflow_dispatch REST API with the versioned
+# snapshot. The snapshot is treated as data only: it reaches the validator through an
+# environment variable (never interpolated into a script), every field is checked against an
+# allowlist, and only the re-serialized copy is published. Snapshots are never committed to
+# this repository; they live only in the Pages deployment.
+#
+# Version guard: every publication (Unpublish included) must read a valid live version.json
+# and carry a strictly newer version. If the live marker cannot be read for any reason, the run
+# stops before the artifact is built and the deployed site stays as it is. The deploy job repeats
+# the check for the exact artifact on every attempt, so a deploy-only rerun cannot publish a stale
+# artifact either.
+#
+# First deployment: run this workflow once by hand with mode "bootstrap" (see README). It
+# deploys version 0 with no standings, and is refused on any site that was deployed before.
+#
+# Setup: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
+name: Publish public table
+run-name: Publish public table (${{ inputs.mode }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "publish (Touchline) or bootstrap (first deployment only, by hand)"
+        required: true
+        default: publish
+        type: choice
+        options:
+          - publish
+          - bootstrap
+      snapshot:
+        description: "Touchline snapshot (base64 gzip JSON). Sent by Touchline; data only. Empty for bootstrap."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  deployments: read
+
+# One deployment at a time, in order. A newer pending run replaces an older pending one, and the
+# validator refuses any version that is not newer than the live one, so an old retry or rerun
+# cannot replace a newer table.
+concurrency:
+  group: touchline-public-table
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the page
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Validate the snapshot against the live version (data only)
+        env:
+          MODE: ${{ inputs.mode }}
+          SNAPSHOT: ${{ inputs.snapshot }}
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/validate_snapshot.py --out _site
+
+      - name: Assemble the site
+        run: |
+          cp index.html viewer.js styles.css .nojekyll _site/
+          cp -R fonts i18n _site/
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  # GitHub can rerun this job alone and reuse the build's artifact. Every attempt therefore
+  # downloads the exact artifact deploy-pages will publish, reads its own version, and checks
+  # it against a fresh read of the live version.json before deploying. A stale, unreadable or
+  # inconsistent case stops here, and the live site stays as it is.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the validator
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Download the artifact selected for deployment
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: release
+
+      - name: Recheck the live version for this deployment attempt
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/validate_snapshot.py --deploy-check release/artifact.tar
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
