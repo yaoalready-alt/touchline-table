@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="matchday" data-density="standard">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>TOUCHLINE · Prediction standings</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="viewer-page" data-source="snapshot">
+<main class="viewer" id="viewer" aria-busy="true">
+  <header class="viewer-head">
+    <p class="viewer-brand"><strong>TOUCHLINE</strong> <span class="pill" id="viewer-badge">Public table</span></p>
+    <p class="viewer-career" id="viewer-career"></p>
+    <h1 id="viewer-title">Prediction standings</h1>
+    <p class="viewer-edition" id="viewer-edition"></p>
+  </header>
+  <div class="viewer-select" id="viewer-select" hidden>
+    <label for="viewer-edition-select" id="viewer-select-label">Competition</label>
+    <select id="viewer-edition-select"></select>
+  </div>
+  <p class="viewer-notice" id="viewer-notice" role="status" hidden></p>
+  <section class="viewer-body" id="viewer-body" aria-live="polite">
+    <p class="viewer-state" id="viewer-state">Loading standings…</p>
+    <noscript><p class="viewer-state">This table needs JavaScript.</p></noscript>
+  </section>
+  <p class="viewer-updated" id="viewer-updated"></p>
+</main>
+<script src="viewer.js"></script>
+</body>
+</html>

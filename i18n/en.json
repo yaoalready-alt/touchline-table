@@ -1,0 +1,27 @@
+{
+ "viewerPage": {
+  "title": "Prediction standings",
+  "badge": "Local preview",
+  "competition": "Competition",
+  "edition": "Edition {number}",
+  "paused": "paused",
+  "rank": "Rank",
+  "viewer": "Viewer",
+  "points": "Points",
+  "caption": "{competition} standings: rank, viewer and settled points",
+  "loading": "Loading standings…",
+  "noEditions": "No public prediction competition is running in this career. Activate one, or make it public, in Competitions.",
+  "empty": "No settled points yet. The table fills once a match viewers predicted is settled.",
+  "error": "The standings could not be loaded.",
+  "signedOut": "Your dashboard session has ended. Open the preview again from Prediction Leaderboard.",
+  "noCareer": "Open this preview from Prediction Leaderboard in the dashboard.",
+  "retry": "Retry",
+  "unavailable": "That competition is no longer available here. Showing {competition}.",
+  "updated": "Points updated {time}",
+  "neverUpdated": "No points settled yet",
+  "publicBadge": "Public table",
+  "unpublished": "This table is not published right now.",
+  "offline": "The table could not be loaded. Try again in a minute.",
+  "noTournaments": "No tournament is published right now."
+ }
+}
