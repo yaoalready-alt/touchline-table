@@ -64,6 +64,7 @@ STATUSES = ("published", "unavailable")
 TOURNAMENT_STATUSES = ("active", "paused")
 TOP_FIELDS = ("schema", "version", "generated_at", "status", "channel", "career", "tournaments")
 TOURNAMENT_FIELDS = ("id", "name", "edition", "status", "updated_at", "rows")
+ALL_TIME_FIELDS = ("updated_at", "rows")
 ROW_FIELDS = ("rank", "viewer", "points")
 
 
@@ -116,9 +117,27 @@ def _exact(value, keys):
     return value
 
 
+def _rows(rows):
+    if not isinstance(rows, list) or len(rows) > MAX_ROWS:
+        raise SnapshotError("snapshot_rows")
+    clean, previous = [], 0
+    for row in rows:
+        row = _exact(row, ROW_FIELDS)
+        rank = _integer(row["rank"], 1, MAX_ROWS)
+        if rank < previous:
+            raise SnapshotError("snapshot_order")
+        previous = rank
+        points = row["points"]
+        if type(points) not in (int, float) or not math.isfinite(points):
+            raise SnapshotError("snapshot_number")
+        clean.append({"rank": rank, "viewer": _text(row["viewer"]), "points": points})
+    return clean
+
+
 def validate(snapshot):
     """Return a clean copy containing only allowlisted fields, or raise SnapshotError."""
-    data = _exact(snapshot, TOP_FIELDS)
+    has_all_time = isinstance(snapshot, dict) and "all_time" in snapshot
+    data = _exact(snapshot, (*TOP_FIELDS, "all_time") if has_all_time else TOP_FIELDS)
     if data["schema"] != SCHEMA or type(data["schema"]) is not int:
         raise SnapshotError("snapshot_schema")
     if data["status"] not in STATUSES:
@@ -135,7 +154,9 @@ def validate(snapshot):
     tournaments = data["tournaments"]
     if not isinstance(tournaments, list) or len(tournaments) > MAX_TOURNAMENTS:
         raise SnapshotError("snapshot_tournaments")
-    if clean["status"] == "unavailable" and (tournaments or clean["career"] is not None):
+    if clean["status"] == "unavailable" and (
+        tournaments or clean["career"] is not None or has_all_time
+    ):
         raise SnapshotError("snapshot_unavailable_has_data")
     seen = set()
     rows_total = 0
@@ -147,23 +168,10 @@ def validate(snapshot):
         seen.add(identifier)
         if item["status"] not in TOURNAMENT_STATUSES:
             raise SnapshotError("snapshot_status")
-        rows = item["rows"]
-        if not isinstance(rows, list):
-            raise SnapshotError("snapshot_rows")
+        rows = _rows(item["rows"])
         rows_total += len(rows)
         if rows_total > MAX_ROWS:
             raise SnapshotError("snapshot_rows")
-        clean_rows, previous = [], 0
-        for row in rows:
-            row = _exact(row, ROW_FIELDS)
-            rank = _integer(row["rank"], 1, MAX_ROWS)
-            if rank < previous:
-                raise SnapshotError("snapshot_order")  # the published order is the table order
-            previous = rank
-            points = row["points"]
-            if type(points) not in (int, float) or not math.isfinite(points):
-                raise SnapshotError("snapshot_number")
-            clean_rows.append({"rank": rank, "viewer": _text(row["viewer"]), "points": points})
         clean["tournaments"].append(
             {
                 "id": identifier,
@@ -171,9 +179,15 @@ def validate(snapshot):
                 "edition": _integer(item["edition"], 1, 10_000),
                 "status": item["status"],
                 "updated_at": _text(item["updated_at"], optional=True, limit=40),
-                "rows": clean_rows,
+                "rows": rows,
             }
         )
+    if has_all_time:
+        all_time = _exact(data["all_time"], ALL_TIME_FIELDS)
+        clean["all_time"] = {
+            "updated_at": _text(all_time["updated_at"], optional=True, limit=40),
+            "rows": _rows(all_time["rows"]),
+        }
     return clean
 
 
@@ -325,12 +339,15 @@ def artifact_version(path):
     marker_data, standings = _artifact_files(path)
     version = marker(marker_data)
     if version == BOOTSTRAP_VERSION:
+        _exact(standings, TOP_FIELDS)
         if (
             marker_data["status"] != "unavailable"
-            or not isinstance(standings, dict)
+            or standings.get("schema") != SCHEMA
             or standings.get("version") != BOOTSTRAP_VERSION
             or standings.get("status") != "unavailable"
             or standings.get("tournaments") != []
+            or standings.get("career") is not None
+            or standings.get("channel") is not None
         ):
             raise SnapshotError("artifact_inconsistent")
         return version

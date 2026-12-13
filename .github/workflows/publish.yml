@@ -1,7 +1,7 @@
 # Touchline public table: validate one snapshot and deploy it with the page (TL-P6C-011).
 #
 # Touchline starts this workflow through the workflow_dispatch REST API with the versioned
-# snapshot. The snapshot is treated as data only: it reaches the validator through an
+# snapshot with Current season and All-time together. The snapshot reaches the validator through an
 # environment variable (never interpolated into a script), every field is checked against an
 # allowlist, and only the re-serialized copy is published. Snapshots are never committed to
 # this repository; they live only in the Pages deployment.

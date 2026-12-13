@@ -1,0 +1,5 @@
+# Snapshots are deployed by the workflow, never committed.
+_site/
+standings.json
+version.json
+live-version.json

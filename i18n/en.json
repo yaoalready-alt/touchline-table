@@ -1,5 +1,11 @@
 {
  "viewerPage": {
+  "period": "Standings period",
+  "currentSeason": "Current season",
+  "allTime": "All-time",
+  "totalPoints": "Total points",
+  "allTimeCaption": "All-time standings for {career}",
+  "allTimeEmpty": "No public prediction points have been settled in this career yet.",
   "title": "Prediction standings",
   "badge": "Local preview",
   "competition": "Competition",

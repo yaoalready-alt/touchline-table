@@ -18,6 +18,12 @@ const FALLBACK = {
   rank: "Rank",
   viewer: "Viewer",
   points: "Points",
+  period: "Standings period",
+  currentSeason: "Current season",
+  allTime: "All-time",
+  totalPoints: "Total points",
+  allTimeCaption: "All-time standings for {career}",
+  allTimeEmpty: "No public prediction points have been settled in this career yet.",
   caption: "{competition} standings: rank, viewer and settled points",
   loading: "Loading standings…",
   noEditions: "No public prediction competition is running in this career. Activate one, or make it public, in Competitions.",
@@ -35,7 +41,7 @@ const FALLBACK = {
 };
 const SNAPSHOT_REFRESH_MS = 60000;
 
-const viewerState = { mode: "local", career: null, edition: null, view: null, strings: FALLBACK, lang: "en", loading: null, again: false };
+const viewerState = { mode: "local", career: null, edition: null, view: null, period: "season", notice: null, version: null, strings: FALLBACK, lang: "en", loading: null, again: false };
 
 function viewerText(strings, key, values = {}) {
   const template = strings?.[key] ?? FALLBACK[key] ?? key;
@@ -74,6 +80,7 @@ function snapshotView(snapshot, wanted) {
   const editions = tournaments.map((item) => ({ id: String(item.id), name: String(item.name), slug: String(item.id), number: item.edition, status: item.status }));
   const found = tournaments.find((item) => String(item.id) === wanted);
   const chosen = found ?? tournaments[0] ?? null;
+  const allTime = snapshot.all_time;
   return {
     missing: Boolean(wanted) && !found && Boolean(chosen),
     view: {
@@ -82,6 +89,7 @@ function snapshotView(snapshot, wanted) {
       edition: chosen ? String(chosen.id) : null,
       rows: (chosen?.rows ?? []).map((row) => ({ rank: row.rank, viewer: String(row.viewer), points: row.points })),
       updated_at: chosen?.updated_at ?? null,
+      ...(allTime && { all_time: { rows: allTime.rows, updated_at: allTime.updated_at } }),
     },
   };
 }
@@ -160,16 +168,18 @@ function renderSelector(view) {
   if (view.edition) select.value = view.edition;
 }
 
-function renderTable(view) {
+function renderTable(view, allTime) {
   const strings = viewerState.strings;
   const current = view.editions.find((item) => item.id === view.edition);
-  const caption = node("caption", { class: "sr-only", text: viewerText(strings, "caption", { competition: current?.name ?? "" }) });
+  const caption = node("caption", { class: "sr-only", text: allTime
+    ? viewerText(strings, "allTimeCaption", { career: view.career })
+    : viewerText(strings, "caption", { competition: current?.name ?? "" }) });
   const head = node("thead", {}, node("tr", {}, [
     node("th", { scope: "col", class: "num viewer-rank", text: viewerText(strings, "rank") }),
     node("th", { scope: "col", text: viewerText(strings, "viewer") }),
-    node("th", { scope: "col", class: "num", text: viewerText(strings, "points") }),
+    node("th", { scope: "col", class: "num", text: viewerText(strings, allTime ? "totalPoints" : "points") }),
   ]));
-  const body = node("tbody", {}, view.rows.map((row) => node("tr", { class: row.rank <= 3 ? `rank-${row.rank}` : null }, [
+  const body = node("tbody", {}, (allTime ? view.all_time.rows : view.rows).map((row) => node("tr", { class: row.rank <= 3 ? `rank-${row.rank}` : null }, [
     node("td", { class: "num viewer-rank", text: row.rank }),
     node("th", { scope: "row", class: "viewer-name", text: row.viewer }),
     node("td", { class: "num viewer-points", text: row.points }),
@@ -183,25 +193,41 @@ function render(view, notice) {
   const strings = viewerState.strings;
   viewerState.view = view;
   viewerState.edition = view.edition;
+  viewerState.notice = notice;
+  const period = byId("viewer-period");
+  const allTime = Boolean(period && view.all_time && viewerState.period === "allTime");
+  if (period) {
+    period.hidden = !view.all_time;
+    byId("viewer-season").setAttribute("aria-pressed", String(!allTime));
+    byId("viewer-all-time").setAttribute("aria-pressed", String(allTime));
+  }
   document.title = `TOUCHLINE · ${viewerText(strings, "title")}`;
   byId("viewer-badge").textContent = viewerText(strings, viewerState.mode === "snapshot" ? "publicBadge" : "badge");
   byId("viewer-select-label").textContent = viewerText(strings, "competition");
   byId("viewer-career").textContent = view.career;
   const current = view.editions.find((item) => item.id === view.edition);
-  byId("viewer-title").textContent = current ? current.name : viewerText(strings, "title");
-  byId("viewer-edition").textContent = current ? editionLabels([current], strings)[0].split(" · ").slice(1).join(" · ") : "";
+  byId("viewer-title").textContent = allTime ? viewerText(strings, "allTime") : current?.name ?? viewerText(strings, "title");
+  byId("viewer-edition").textContent = current && !allTime ? editionLabels([current], strings)[0].split(" · ").slice(1).join(" · ") : "";
   renderSelector(view);
+  if (allTime) byId("viewer-select").hidden = true;
   const noticeNode = byId("viewer-notice");
-  noticeNode.hidden = !notice;
+  noticeNode.hidden = allTime || !notice;
   noticeNode.textContent = notice ?? "";
-  byId("viewer-updated").textContent = current ? formatUpdated(view.updated_at, viewerState.lang, strings) : "";
-  if (!view.editions.length) showState(viewerState.mode === "snapshot" ? "noTournaments" : "noEditions");
+  byId("viewer-updated").textContent = allTime || current
+    ? formatUpdated(allTime ? view.all_time.updated_at : view.updated_at, viewerState.lang, strings) : "";
+  if (allTime) {
+    if (!view.all_time.rows.length) showState("allTimeEmpty");
+    else byId("viewer-body").replaceChildren(renderTable(view, true));
+  } else if (!view.editions.length) showState(viewerState.mode === "snapshot" ? "noTournaments" : "noEditions");
   else if (!view.rows.length) showState("empty");
   else byId("viewer-body").replaceChildren(renderTable(view));
 }
 
 function clearPage() {
   viewerState.view = null;
+  viewerState.notice = null;
+  const period = byId("viewer-period");
+  if (period) period.hidden = true;
   for (const id of ["viewer-career", "viewer-edition", "viewer-updated"]) byId(id).textContent = "";
   byId("viewer-title").textContent = viewerText(viewerState.strings, "title");
   byId("viewer-select").hidden = true;
@@ -221,10 +247,11 @@ async function load(wanted) {
     const result = await fetchJson(`standings.json?ts=${Date.now()}`, { cache: "no-store", credentials: "omit" });
     if (!result.ok) return result;
     const mapped = snapshotView(result.data, wanted);
-    if (mapped.unpublished) return { ok: false, status: 410, code: "unpublished" };
-    if (mapped.invalid) return { ok: false, status: 0, code: "invalid" };
+    const version = result.data?.version;
+    if (mapped.invalid || !Number.isInteger(version) || version < 0) return { ok: false, status: 0, code: "invalid" };
+    if (mapped.unpublished) return { ok: false, status: 410, code: "unpublished", version };
     const fallback = mapped.view.editions.find((item) => item.id === mapped.view.edition);
-    return { ok: true, data: mapped.view, notice: mapped.missing ? viewerText(viewerState.strings, "unavailable", { competition: fallback.name }) : null };
+    return { ok: true, version, data: mapped.view, notice: mapped.missing ? viewerText(viewerState.strings, "unavailable", { competition: fallback.name }) : null };
   }
   let result = await request(wanted);
   let notice = null;
@@ -257,6 +284,14 @@ async function refresh({ announce = false } = {}) {
       return;
     }
     main.setAttribute("aria-busy", "false");
+    if (result.version !== undefined) {
+      if (result.version < viewerState.version) {
+        if (viewerState.view) render(viewerState.view, viewerState.notice);
+        else showState("unpublished");
+        return;
+      }
+      viewerState.version = result.version;
+    }
     if (result.ok) render(result.data, result.notice);
     else if (result.status === 401) showState("signedOut");
     else if (result.code === "unpublished") {
@@ -309,6 +344,19 @@ async function start() {
   byId("viewer").setAttribute("aria-busy", "false");
   if (!session.ok) return showState(session.status === 401 ? "signedOut" : "error", {}, session.status !== 401);
   if (viewerState.mode === "local" && !viewerState.career) return showState("noCareer");
+  const period = byId("viewer-period");
+  if (period) {
+    period.setAttribute("aria-label", viewerText(viewerState.strings, "period"));
+    for (const [id, key] of [["viewer-season", "currentSeason"], ["viewer-all-time", "allTime"]]) {
+      const button = byId(id);
+      button.textContent = viewerText(viewerState.strings, key);
+      button.addEventListener("click", () => {
+        if (!viewerState.view?.all_time) return;
+        viewerState.period = key;
+        render(viewerState.view, viewerState.notice);
+      });
+    }
+  }
   byId("viewer-edition-select").addEventListener("change", (event) => {
     viewerState.edition = event.target.value;
     history.replaceState(null, "", selectionUrl());

@@ -112,6 +112,10 @@ body.viewer-page { min-height: 100vh; background: var(--canvas); }
 .viewer-career { margin: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 .viewer h1 { margin: 2px 0 0; font-family: var(--display); font-size: 30px; line-height: 1.15; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .viewer-edition { margin: 2px 0 0; color: var(--secondary); font-size: 15px; }
+.viewer-period { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-3); }
+.viewer-period button { min-height: 44px; padding: 6px 12px; border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
+.viewer-period button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.viewer-period button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .viewer-select { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
 .viewer-select label { color: var(--secondary); font-size: 13px; font-weight: 600; }
 .viewer-select select { width: 100%; min-height: 44px; padding: 6px 11px; border: 1px solid var(--control-border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font-size: 16px; }
